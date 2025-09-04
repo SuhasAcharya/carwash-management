@@ -1,9 +1,0 @@
-{
-  "/api/customers/route": "app/api/customers/route.js",
-  "/api/dashboard/stats/route": "app/api/dashboard/stats/route.js",
-  "/api/loyalty/route": "app/api/loyalty/route.js",
-  "/api/loyalty/tiers/route": "app/api/loyalty/tiers/route.js",
-  "/api/washes/route": "app/api/washes/route.js",
-  "/favicon.ico/route": "app/favicon.ico/route.js",
-  "/page": "app/page.js"
-}
