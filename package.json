@@ -1,0 +1,48 @@
+{
+  "name": "moto-wash",
+  "version": "1.0.0",
+  "description": "Professional car wash loyalty management system",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --turbopack",
+    "build": "next build --turbopack",
+    "start": "next start",
+    "lint": "eslint"
+  },
+  "dependencies": {
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "next": "^15.5.2",
+    "@tanstack/react-query": "^5.51.0",
+    "@tanstack/react-query-devtools": "^5.51.0",
+    "zustand": "^4.5.0",
+    "lucide-react": "^0.400.0",
+    "clsx": "^2.1.0",
+    "tailwind-merge": "^2.2.0",
+    "react-hook-form": "^7.52.0",
+    "sonner": "^1.4.0",
+    "qrcode": "^1.5.3",
+    "html2canvas": "^1.4.1",
+    "jspdf": "^2.5.1",
+    "date-fns": "^3.6.0",
+    "nanoid": "^5.0.6",
+    "prisma": "^5.15.0",
+    "@prisma/client": "^5.15.0",
+    "bcryptjs": "^2.4.3",
+    "jsonwebtoken": "^9.0.2",
+    "whatsapp-web.js": "^1.23.0",
+    "sharp": "^0.33.0",
+    "framer-motion": "^11.0.0",
+    "react-intersection-observer": "^9.10.0",
+    "react-use": "^17.5.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4",
+    "tailwindcss": "^4",
+    "eslint": "^9",
+    "eslint-config-next": "15.5.2",
+    "@eslint/eslintrc": "^3",
+    "prettier": "^3.2.0",
+    "prettier-plugin-tailwindcss": "^0.5.9"
+  }
+}

@@ -1,0 +1,3 @@
+{
+  "/api/whatsapp/send-receipt/route": "app/api/whatsapp/send-receipt/route.js"
+}

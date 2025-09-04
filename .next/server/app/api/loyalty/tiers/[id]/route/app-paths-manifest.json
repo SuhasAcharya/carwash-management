@@ -1,0 +1,3 @@
+{
+  "/api/loyalty/tiers/[id]/route": "app/api/loyalty/tiers/[id]/route.js"
+}
