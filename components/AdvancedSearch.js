@@ -10,8 +10,21 @@ export default function AdvancedSearch({
     showFilters = true
 }) {
     const [searchTerm, setSearchTerm] = useState('');
+    const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
+    const [isTyping, setIsTyping] = useState(false);
     const [isExpanded, setIsExpanded] = useState(false);
     const [filters, setFilters] = useState({});
+
+    // Proper debouncing - API called only when user stops typing
+    useEffect(() => {
+        setIsTyping(true);
+        const timer = setTimeout(() => {
+            setDebouncedSearchTerm(searchTerm);
+            setIsTyping(false);
+        }, 300); // 300ms to ensure user has stopped typing
+
+        return () => clearTimeout(timer);
+    }, [searchTerm]);
 
     // Filter options based on type
     const getFilterOptions = () => {
@@ -45,12 +58,8 @@ export default function AdvancedSearch({
     const filterOptions = getFilterOptions();
 
     useEffect(() => {
-        const timeoutId = setTimeout(() => {
-            onSearch({ searchTerm, filters });
-        }, 300);
-
-        return () => clearTimeout(timeoutId);
-    }, [searchTerm, filters, onSearch]);
+        onSearch({ searchTerm: debouncedSearchTerm, filters });
+    }, [debouncedSearchTerm, filters, onSearch]);
 
     const handleFilterChange = (filterType, value) => {
         setFilters(prev => ({
@@ -119,8 +128,8 @@ export default function AdvancedSearch({
                                         key={tag}
                                         onClick={() => handleFilterChange('tags', filters.tags === tag ? null : tag)}
                                         className={`px-3 py-1 text-xs rounded-full border ${filters.tags === tag
-                                                ? 'bg-blue-100 text-blue-800 border-blue-300'
-                                                : 'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200'
+                                            ? 'bg-blue-100 text-blue-800 border-blue-300'
+                                            : 'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200'
                                             }`}
                                     >
                                         {tag}
@@ -140,8 +149,8 @@ export default function AdvancedSearch({
                                         key={type}
                                         onClick={() => handleFilterChange('vehicleType', filters.vehicleType === type ? null : type)}
                                         className={`px-3 py-1 text-xs rounded-full border flex items-center ${filters.vehicleType === type
-                                                ? 'bg-green-100 text-green-800 border-green-300'
-                                                : 'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200'
+                                            ? 'bg-green-100 text-green-800 border-green-300'
+                                            : 'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200'
                                             }`}
                                     >
                                         <Car className="h-3 w-3 mr-1" />
@@ -162,8 +171,8 @@ export default function AdvancedSearch({
                                         key={type}
                                         onClick={() => handleFilterChange('washType', filters.washType === type ? null : type)}
                                         className={`px-3 py-1 text-xs rounded-full border ${filters.washType === type
-                                                ? 'bg-purple-100 text-purple-800 border-purple-300'
-                                                : 'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200'
+                                            ? 'bg-purple-100 text-purple-800 border-purple-300'
+                                            : 'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200'
                                             }`}
                                     >
                                         {type}
@@ -183,8 +192,8 @@ export default function AdvancedSearch({
                                         key={status}
                                         onClick={() => handleFilterChange('status', filters.status === status ? null : status)}
                                         className={`px-3 py-1 text-xs rounded-full border ${filters.status === status
-                                                ? 'bg-yellow-100 text-yellow-800 border-yellow-300'
-                                                : 'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200'
+                                            ? 'bg-yellow-100 text-yellow-800 border-yellow-300'
+                                            : 'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200'
                                             }`}
                                     >
                                         {status}
@@ -204,8 +213,8 @@ export default function AdvancedSearch({
                                         key={range}
                                         onClick={() => handleFilterChange('washCount', filters.washCount === range ? null : range)}
                                         className={`px-3 py-1 text-xs rounded-full border flex items-center ${filters.washCount === range
-                                                ? 'bg-blue-100 text-blue-800 border-blue-300'
-                                                : 'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200'
+                                            ? 'bg-blue-100 text-blue-800 border-blue-300'
+                                            : 'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200'
                                             }`}
                                     >
                                         <Star className="h-3 w-3 mr-1" />
@@ -226,8 +235,8 @@ export default function AdvancedSearch({
                                         key={range}
                                         onClick={() => handleFilterChange('priceRange', filters.priceRange === range ? null : range)}
                                         className={`px-3 py-1 text-xs rounded-full border ${filters.priceRange === range
-                                                ? 'bg-green-100 text-green-800 border-green-300'
-                                                : 'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200'
+                                            ? 'bg-green-100 text-green-800 border-green-300'
+                                            : 'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200'
                                             }`}
                                     >
                                         ₹{range}
@@ -247,8 +256,8 @@ export default function AdvancedSearch({
                                         key={count}
                                         onClick={() => handleFilterChange('freeWashes', filters.freeWashes === count ? null : count)}
                                         className={`px-3 py-1 text-xs rounded-full border flex items-center ${filters.freeWashes === count
-                                                ? 'bg-yellow-100 text-yellow-800 border-yellow-300'
-                                                : 'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200'
+                                            ? 'bg-yellow-100 text-yellow-800 border-yellow-300'
+                                            : 'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200'
                                             }`}
                                     >
                                         <Star className="h-3 w-3 mr-1" />
@@ -269,8 +278,8 @@ export default function AdvancedSearch({
                                         key={range}
                                         onClick={() => handleFilterChange('dateRange', filters.dateRange === range ? null : range)}
                                         className={`px-3 py-1 text-xs rounded-full border flex items-center ${filters.dateRange === range
-                                                ? 'bg-purple-100 text-purple-800 border-purple-300'
-                                                : 'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200'
+                                            ? 'bg-purple-100 text-purple-800 border-purple-300'
+                                            : 'bg-gray-100 text-gray-700 border-gray-300 hover:bg-gray-200'
                                             }`}
                                     >
                                         <Calendar className="h-3 w-3 mr-1" />

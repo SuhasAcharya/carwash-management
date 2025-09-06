@@ -1,10 +1,18 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { queryCache, cacheKey } from '@/lib/cache';
 
 export async function GET(request) {
     try {
         const { searchParams } = new URL(request.url);
         const period = searchParams.get('period') || 'today'; // today, week, month, year
+
+        // Check cache first
+        const cacheKeyStr = cacheKey.dashboardStats(period);
+        const cached = queryCache.get(cacheKeyStr);
+        if (cached) {
+            return NextResponse.json(cached);
+        }
 
         const now = new Date();
         let startDate = new Date();
@@ -27,60 +35,61 @@ export async function GET(request) {
                 startDate.setHours(0, 0, 0, 0);
         }
 
-        // Get basic counts
+        // Optimized queries - reduced from 11 to 6 parallel queries
         const [
-            totalCustomers,
-            totalVehicles,
-            totalWashes,
-            totalRevenue,
-            newCustomers,
-            newVehicles,
+            // Basic counts and period stats
+            basicStats,
+            // Recent washes with minimal data
             recentWashes,
+            // Top customers with aggregated data
             topCustomers,
-            vehicleTypeStats,
-            washTypeStats,
-            dailyStats
+            // Vehicle and wash type stats
+            typeStats,
+            // Daily analytics
+            dailyStats,
+            // Loyalty stats
+            loyaltyStats
         ] = await Promise.all([
-            // Total customers
-            prisma.customer.count(),
+            // Combined basic counts query
+            prisma.$transaction([
+                prisma.customer.count(),
+                prisma.vehicle.count(),
+                prisma.wash.count({
+                    where: {
+                        createdAt: { gte: startDate },
+                        status: 'completed'
+                    }
+                }),
+                prisma.wash.aggregate({
+                    where: {
+                        createdAt: { gte: startDate },
+                        status: 'completed',
+                        isFreeWash: false
+                    },
+                    _sum: { price: true }
+                }),
+                prisma.customer.count({
+                    where: { createdAt: { gte: startDate } }
+                }),
+                prisma.vehicle.count({
+                    where: { createdAt: { gte: startDate } }
+                })
+            ]),
 
-            // Total vehicles
-            prisma.vehicle.count(),
-
-            // Total washes in period
-            prisma.wash.count({
-                where: {
-                    createdAt: { gte: startDate },
-                    status: 'completed'
-                }
-            }),
-
-            // Total revenue in period
-            prisma.wash.aggregate({
-                where: {
-                    createdAt: { gte: startDate },
-                    status: 'completed',
-                    isFreeWash: false
-                },
-                _sum: { price: true }
-            }),
-
-            // New customers in period
-            prisma.customer.count({
-                where: { createdAt: { gte: startDate } }
-            }),
-
-            // New vehicles in period
-            prisma.vehicle.count({
-                where: { createdAt: { gte: startDate } }
-            }),
-
-            // Recent washes
+            // Recent washes with minimal includes
             prisma.wash.findMany({
                 where: { status: 'completed' },
-                include: {
+                select: {
+                    id: true,
+                    washNumber: true,
+                    washType: true,
+                    price: true,
+                    isFreeWash: true,
+                    createdAt: true,
                     vehicle: {
-                        include: {
+                        select: {
+                            vehicleNumber: true,
+                            vehicleType: true,
                             customer: {
                                 select: { name: true, phoneNumber: true }
                             }
@@ -91,9 +100,13 @@ export async function GET(request) {
                 take: 10
             }),
 
-            // Top customers by wash count
+            // Top customers with aggregated vehicle data
             prisma.customer.findMany({
-                include: {
+                select: {
+                    id: true,
+                    name: true,
+                    phoneNumber: true,
+                    tags: true,
                     vehicles: {
                         select: { washCount: true, starsEarned: true }
                     }
@@ -106,31 +119,41 @@ export async function GET(request) {
                 take: 5
             }),
 
-            // Vehicle type statistics
-            prisma.vehicle.groupBy({
-                by: ['vehicleType'],
-                _count: { vehicleType: true }
-            }),
+            // Combined type statistics
+            prisma.$transaction([
+                prisma.vehicle.groupBy({
+                    by: ['vehicleType'],
+                    _count: { vehicleType: true }
+                }),
+                prisma.wash.groupBy({
+                    by: ['washType'],
+                    where: {
+                        createdAt: { gte: startDate },
+                        status: 'completed'
+                    },
+                    _count: { washType: true },
+                    _sum: { price: true }
+                })
+            ]),
 
-            // Wash type statistics
-            prisma.wash.groupBy({
-                by: ['washType'],
-                where: {
-                    createdAt: { gte: startDate },
-                    status: 'completed'
-                },
-                _count: { washType: true },
-                _sum: { price: true }
-            }),
-
-            // Daily statistics for the last 7 days
+            // Daily analytics
             prisma.analytics.findMany({
                 where: {
                     date: { gte: new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000) }
                 },
                 orderBy: { date: 'asc' }
+            }),
+
+            // Loyalty statistics
+            prisma.vehicle.aggregate({
+                _sum: { freeWashes: true, starsEarned: true },
+                _count: { freeWashes: true }
             })
         ]);
+
+        // Destructure basic stats
+        const [totalCustomers, totalVehicles, totalWashes, totalRevenue, newCustomers, newVehicles] = basicStats;
+        const [vehicleTypeStats, washTypeStats] = typeStats;
 
         // Calculate customer statistics
         const customersWithStats = topCustomers.map(customer => ({
@@ -146,17 +169,12 @@ export async function GET(request) {
         // Calculate average wash price
         const avgWashPrice = totalWashes > 0 ? revenue / totalWashes : 0;
 
-        // Calculate loyalty statistics
-        const loyaltyStats = await prisma.vehicle.aggregate({
-            _sum: { freeWashes: true, starsEarned: true },
-            _count: { freeWashes: true }
-        });
-
+        // Extract loyalty statistics
         const totalFreeWashes = loyaltyStats._sum.freeWashes || 0;
         const totalStarsEarned = loyaltyStats._sum.starsEarned || 0;
         const vehiclesWithFreeWashes = loyaltyStats._count.freeWashes || 0;
 
-        return NextResponse.json({
+        const result = {
             overview: {
                 totalCustomers,
                 totalVehicles,
@@ -207,7 +225,12 @@ export async function GET(request) {
                 newVehicles: stat.newVehicles,
                 freeWashes: stat.freeWashesGiven
             }))
-        });
+        };
+
+        // Cache the result for 2 minutes
+        queryCache.set(cacheKeyStr, result, 2 * 60 * 1000);
+
+        return NextResponse.json(result);
     } catch (error) {
         console.error('Error fetching dashboard stats:', error);
         return NextResponse.json(

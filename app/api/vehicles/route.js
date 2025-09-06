@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { buildVehicleSearchConditions, optimizeSearchTerm, isValidSearchTerm } from '@/lib/search';
+import { queryCache, cacheKey } from '@/lib/cache';
 
 // GET /api/vehicles - Get all vehicles with pagination and search
 export async function GET(request) {
@@ -7,21 +9,25 @@ export async function GET(request) {
         const { searchParams } = new URL(request.url);
         const page = parseInt(searchParams.get('page')) || 1;
         const limit = parseInt(searchParams.get('limit')) || 20;
-        const search = searchParams.get('search') || '';
+        const search = optimizeSearchTerm(searchParams.get('search') || '');
         const vehicleType = searchParams.get('vehicleType') || '';
         const customerId = searchParams.get('customerId') || '';
 
         const skip = (page - 1) * limit;
 
-        // Build where clause
+        // Check cache first for search results
+        const cacheKeyStr = cacheKey.vehicles({ page, limit, search, vehicleType, customerId });
+        const cached = queryCache.get(cacheKeyStr);
+        if (cached) {
+            return NextResponse.json(cached);
+        }
+
+        // Build optimized where clause
         let whereClause = {};
 
-        if (search) {
-            whereClause.OR = [
-                { vehicleNumber: { contains: search, mode: 'insensitive' } },
-                { customer: { name: { contains: search, mode: 'insensitive' } } },
-                { customer: { phoneNumber: { contains: search, mode: 'insensitive' } } }
-            ];
+        if (search && isValidSearchTerm(search)) {
+            const searchConditions = buildVehicleSearchConditions(search);
+            whereClause = { ...whereClause, ...searchConditions };
         }
 
         if (vehicleType) {
@@ -45,8 +51,17 @@ export async function GET(request) {
                         }
                     },
                     washes: {
+                        select: {
+                            id: true,
+                            washNumber: true,
+                            washType: true,
+                            price: true,
+                            status: true,
+                            isFreeWash: true,
+                            createdAt: true
+                        },
                         orderBy: { createdAt: 'desc' },
-                        take: 5
+                        take: 3 // Reduced from 5 to 3 for better performance
                     }
                 },
                 orderBy: { createdAt: 'desc' },
@@ -56,7 +71,7 @@ export async function GET(request) {
             prisma.vehicle.count({ where: whereClause })
         ]);
 
-        return NextResponse.json({
+        const result = {
             vehicles,
             pagination: {
                 page,
@@ -64,7 +79,12 @@ export async function GET(request) {
                 total: totalCount,
                 totalPages: Math.ceil(totalCount / limit)
             }
-        });
+        };
+
+        // Cache search results for 1 minute
+        queryCache.set(cacheKeyStr, result, 60 * 1000);
+
+        return NextResponse.json(result);
     } catch (error) {
         console.error('Error fetching vehicles:', error);
         return NextResponse.json(

@@ -1,31 +1,34 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, memo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Car, Star, Calendar, DollarSign, CheckCircle, Edit, Search } from 'lucide-react';
 import WashEditModal from './WashEditModal';
 import { toast } from 'sonner';
 
-export default function WashList() {
+const WashList = memo(function WashList() {
     const [page, setPage] = useState(1);
     const [searchTerm, setSearchTerm] = useState('');
     const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
+    const [isTyping, setIsTyping] = useState(false);
     const [selectedWash, setSelectedWash] = useState(null);
     const [showEditModal, setShowEditModal] = useState(false);
 
     const limit = 20;
     const queryClient = useQueryClient();
 
-    // Debounce search term
+    // Proper debouncing - API called only when user stops typing
     useEffect(() => {
+        setIsTyping(true);
         const timer = setTimeout(() => {
             setDebouncedSearchTerm(searchTerm);
-        }, 300);
+            setIsTyping(false);
+        }, 300); // 300ms to ensure user has stopped typing
 
         return () => clearTimeout(timer);
     }, [searchTerm]);
 
-    const { data, isLoading, error } = useQuery({
+    const { data, isLoading, error, isFetching } = useQuery({
         queryKey: ['washes', { page, search: debouncedSearchTerm }],
         queryFn: async () => {
             const params = new URLSearchParams({
@@ -39,6 +42,8 @@ export default function WashList() {
             return response.json();
         },
         keepPreviousData: true,
+        staleTime: 2 * 60 * 1000, // 2 minutes - search results can be cached longer
+        gcTime: 5 * 60 * 1000, // 5 minutes
     });
 
 
@@ -275,4 +280,6 @@ export default function WashList() {
             )}
         </div>
     );
-}
+});
+
+export default WashList;

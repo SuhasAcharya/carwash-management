@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { queryCache, cacheKey } from '@/lib/cache';
 
 // GET /api/loyalty - Get loyalty program settings and statistics
 export async function GET(request) {
@@ -166,31 +167,51 @@ export async function GET(request) {
             });
         }
 
-        // Global statistics
-        const [totalCustomers, totalWashes, totalFreeWashes, activeMembers] = await Promise.all([
-            prisma.customer.count(),
-            prisma.wash.count({ where: { status: 'completed' } }),
-            prisma.wash.count({ where: { isFreeWash: true, status: 'completed' } }),
-            prisma.customer.count({
-                where: {
-                    vehicles: {
-                        some: {
-                            lastWashDate: {
-                                gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) // Last 30 days
+        // Check cache for global stats
+        const cacheKeyStr = cacheKey.loyaltyStats();
+        const cached = queryCache.get(cacheKeyStr);
+        if (cached) {
+            return NextResponse.json(cached);
+        }
+
+        // Optimized global statistics with single query
+        const [globalStats, globalLoyaltyTiers] = await Promise.all([
+            prisma.$transaction([
+                prisma.customer.count(),
+                prisma.wash.count({ where: { status: 'completed' } }),
+                prisma.wash.count({ where: { isFreeWash: true, status: 'completed' } }),
+                prisma.customer.count({
+                    where: {
+                        vehicles: {
+                            some: {
+                                lastWashDate: {
+                                    gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) // Last 30 days
+                                }
                             }
                         }
                     }
-                }
+                })
+            ]),
+            prisma.loyaltyTier.findMany({
+                where: { isActive: true },
+                orderBy: { minStars: 'asc' }
             })
         ]);
 
-        return NextResponse.json({
+        const [totalCustomers, totalWashes, totalFreeWashes, activeMembers] = globalStats;
+
+        const result = {
             totalCustomers,
             totalWashes,
             totalFreeWashes,
             activeMembers,
-            loyaltyTiers
-        });
+            loyaltyTiers: globalLoyaltyTiers
+        };
+
+        // Cache global stats for 5 minutes
+        queryCache.set(cacheKeyStr, result, 5 * 60 * 1000);
+
+        return NextResponse.json(result);
     } catch (error) {
         console.error('Error fetching loyalty data:', error);
         return NextResponse.json(

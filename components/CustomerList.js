@@ -1,28 +1,31 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, memo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Search, Phone, Car, Star, Calendar, Mail, Edit, Trash2 } from 'lucide-react';
 import CustomerEditModal from './CustomerEditModal';
 
-export default function CustomerList() {
+const CustomerList = memo(function CustomerList() {
     const [page, setPage] = useState(1);
     const [searchTerm, setSearchTerm] = useState('');
     const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
+    const [isTyping, setIsTyping] = useState(false);
     const [selectedCustomer, setSelectedCustomer] = useState(null);
     const [showEditModal, setShowEditModal] = useState(false);
     const limit = 20;
 
-    // Debounce search term
+    // Proper debouncing - API called only when user stops typing
     useEffect(() => {
+        setIsTyping(true);
         const timer = setTimeout(() => {
             setDebouncedSearchTerm(searchTerm);
-        }, 300);
+            setIsTyping(false);
+        }, 300); // 300ms to ensure user has stopped typing
 
         return () => clearTimeout(timer);
     }, [searchTerm]);
 
-    const { data, isLoading, error } = useQuery({
+    const { data, isLoading, error, isFetching } = useQuery({
         queryKey: ['customers', { page, search: debouncedSearchTerm }],
         queryFn: async () => {
             const params = new URLSearchParams({
@@ -35,7 +38,10 @@ export default function CustomerList() {
             if (!response.ok) throw new Error('Failed to fetch customers');
             return response.json();
         },
+        enabled: true, // Always enabled, but debounced search term prevents rapid calls
         keepPreviousData: true,
+        staleTime: 2 * 60 * 1000, // 2 minutes - search results can be cached longer
+        gcTime: 5 * 60 * 1000, // 5 minutes
     });
 
     if (isLoading) {
@@ -54,6 +60,9 @@ export default function CustomerList() {
             </div>
         );
     }
+
+    // Show search loading indicator
+    const showSearchLoading = isTyping || (isFetching && debouncedSearchTerm !== searchTerm);
 
     if (error) {
         return (
@@ -84,6 +93,11 @@ export default function CustomerList() {
                             onChange={(e) => setSearchTerm(e.target.value)}
                             className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                         />
+                        {showSearchLoading && (
+                            <div className="absolute right-3 top-1/2 transform -translate-y-1/2">
+                                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-500"></div>
+                            </div>
+                        )}
                     </div>
                 </div>
             </div>
@@ -267,4 +281,6 @@ export default function CustomerList() {
             )}
         </div>
     );
-}
+});
+
+export default CustomerList;

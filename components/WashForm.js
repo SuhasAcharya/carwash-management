@@ -14,14 +14,16 @@ export default function WashForm() {
     const [lastRecordedWash, setLastRecordedWash] = useState(null);
     const queryClient = useQueryClient();
 
-    // Fetch loyalty tiers
+    // Fetch loyalty tiers with optimized caching
     const { data: loyaltyTiers } = useQuery({
         queryKey: ['loyalty-tiers'],
         queryFn: async () => {
             const response = await fetch('/api/loyalty/tiers');
             if (!response.ok) throw new Error('Failed to fetch loyalty tiers');
             return response.json();
-        }
+        },
+        staleTime: 30 * 60 * 1000, // 30 minutes - loyalty tiers rarely change
+        gcTime: 2 * 60 * 60 * 1000, // 2 hours
     });
 
     // Function to check if vehicle is eligible for free wash based on tier benefits

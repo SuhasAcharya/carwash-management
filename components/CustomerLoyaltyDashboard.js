@@ -18,13 +18,15 @@ export default function CustomerLoyaltyDashboard({ customerId }) {
         },
     });
 
-    // Fetch customers for selection
+    // Fetch customers for selection with optimized query
     const { data: customersData, isLoading: customersLoading } = useQuery({
         queryKey: ['customers-for-loyalty'],
         queryFn: async () => {
-            const response = await fetch('/api/customers?limit=1000');
+            const response = await fetch('/api/customers?limit=500&sortBy=name&sortOrder=asc');
             return response.json();
         },
+        staleTime: 15 * 60 * 1000, // 15 minutes - customers don't change often
+        gcTime: 60 * 60 * 1000, // 1 hour
     });
 
     // Fetch specific customer loyalty data

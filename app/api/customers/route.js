@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { buildCustomerSearchConditions, optimizeSearchTerm, isValidSearchTerm } from '@/lib/search';
+import { queryCache, cacheKey } from '@/lib/cache';
 
 // GET /api/customers - Get all customers with pagination and search
 export async function GET(request) {
@@ -7,7 +9,7 @@ export async function GET(request) {
         const { searchParams } = new URL(request.url);
         const page = parseInt(searchParams.get('page')) || 1;
         const limit = parseInt(searchParams.get('limit')) || 20;
-        const search = searchParams.get('search') || '';
+        const search = optimizeSearchTerm(searchParams.get('search') || '');
         const tags = searchParams.get('tags') || '';
         const vehicleType = searchParams.get('vehicleType') || '';
         const sortBy = searchParams.get('sortBy') || 'createdAt';
@@ -15,16 +17,19 @@ export async function GET(request) {
 
         const skip = (page - 1) * limit;
 
-        // Build where clause
+        // Check cache first for search results
+        const cacheKeyStr = cacheKey.customers({ page, limit, search, tags, vehicleType, sortBy, sortOrder });
+        const cached = queryCache.get(cacheKeyStr);
+        if (cached) {
+            return NextResponse.json(cached);
+        }
+
+        // Build optimized where clause
         let whereClause = {};
 
-        if (search) {
-            whereClause.OR = [
-                { name: { contains: search, mode: 'insensitive' } },
-                { phoneNumber: { contains: search, mode: 'insensitive' } },
-                { email: { contains: search, mode: 'insensitive' } },
-                { vehicles: { some: { vehicleNumber: { contains: search, mode: 'insensitive' } } } }
-            ];
+        if (search && isValidSearchTerm(search)) {
+            const searchConditions = buildCustomerSearchConditions(search);
+            whereClause = { ...whereClause, ...searchConditions };
         }
 
         if (tags) {
@@ -35,16 +40,20 @@ export async function GET(request) {
             whereClause.vehicles = { some: { vehicleType } };
         }
 
-        const [customers, totalCount] = await Promise.all([
+        // Optimized query with aggregated data
+        const [customers, totalCount, loyaltyTiers] = await Promise.all([
             prisma.customer.findMany({
                 where: whereClause,
                 include: {
                     vehicles: {
-                        include: {
-                            washes: {
-                                orderBy: { createdAt: 'desc' },
-                                take: 1
-                            }
+                        select: {
+                            id: true,
+                            vehicleNumber: true,
+                            vehicleType: true,
+                            washCount: true,
+                            starsEarned: true,
+                            lastWashDate: true,
+                            freeWashes: true
                         }
                     }
                 },
@@ -52,16 +61,14 @@ export async function GET(request) {
                 skip,
                 take: limit,
             }),
-            prisma.customer.count({ where: whereClause })
+            prisma.customer.count({ where: whereClause }),
+            prisma.loyaltyTier.findMany({
+                where: { isActive: true },
+                orderBy: { minStars: 'asc' }
+            })
         ]);
 
-        // Get loyalty tiers for tier calculation
-        const loyaltyTiers = await prisma.loyaltyTier.findMany({
-            where: { isActive: true },
-            orderBy: { minStars: 'asc' }
-        });
-
-        // Calculate total washes and stars for each customer
+        // Calculate customer stats efficiently
         const customersWithStats = customers.map(customer => {
             const totalWashes = customer.vehicles.reduce((sum, vehicle) => sum + vehicle.washCount, 0);
             const totalStars = customer.vehicles.reduce((sum, vehicle) => sum + vehicle.starsEarned, 0);
@@ -107,7 +114,7 @@ export async function GET(request) {
             };
         });
 
-        return NextResponse.json({
+        const result = {
             customers: customersWithStats,
             pagination: {
                 page,
@@ -115,7 +122,12 @@ export async function GET(request) {
                 total: totalCount,
                 totalPages: Math.ceil(totalCount / limit)
             }
-        });
+        };
+
+        // Cache search results for 1 minute
+        queryCache.set(cacheKeyStr, result, 60 * 1000);
+
+        return NextResponse.json(result);
     } catch (error) {
         console.error('Error fetching customers:', error);
         return NextResponse.json(

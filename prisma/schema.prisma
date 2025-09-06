@@ -20,6 +20,10 @@ model Customer {
 
   @@index([phoneNumber])
   @@index([createdAt])
+  @@index([name])
+  @@index([email])
+  @@index([name, phoneNumber]) // Composite index for search
+  @@index([tags]) // Array index for tag searches
   @@map("customers")
 }
 
@@ -41,6 +45,10 @@ model Vehicle {
   @@index([customerId])
   @@index([lastWashDate])
   @@index([createdAt])
+  @@index([vehicleType])
+  @@index([washCount])
+  @@index([starsEarned])
+  @@index([vehicleNumber, vehicleType]) // Composite index for search
   @@map("vehicles")
 }
 
@@ -65,6 +73,9 @@ model Wash {
   @@index([createdAt])
   @@index([status])
   @@index([washType])
+  @@index([price])
+  @@index([isFreeWash])
+  @@index([createdAt, status])
   @@map("washes")
 }
 

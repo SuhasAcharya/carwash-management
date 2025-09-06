@@ -1,15 +1,17 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, lazy, Suspense } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Car, Users, Star, TrendingUp, Search, Plus, Filter, Award, Menu, X, Settings } from 'lucide-react';
-import CustomerForm from '@/components/CustomerForm';
-import WashForm from '@/components/WashForm';
-import CustomerList from '@/components/CustomerList';
-import WashList from '@/components/WashList';
 import DashboardStats from '@/components/DashboardStats';
-import LoyaltyManagement from '@/components/LoyaltyManagement';
 import useStore from '@/lib/store';
+
+// Lazy load components for better performance
+const CustomerForm = lazy(() => import('@/components/CustomerForm'));
+const WashForm = lazy(() => import('@/components/WashForm'));
+const CustomerList = lazy(() => import('@/components/CustomerList'));
+const WashList = lazy(() => import('@/components/WashList'));
+const LoyaltyManagement = lazy(() => import('@/components/LoyaltyManagement'));
 
 export default function Home() {
   const { currentView, setCurrentView } = useStore();
@@ -37,15 +39,35 @@ export default function Home() {
   const renderContent = () => {
     switch (currentView) {
       case 'customers':
-        return <CustomerList />;
+        return (
+          <Suspense fallback={<div className="flex items-center justify-center h-64"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div></div>}>
+            <CustomerList />
+          </Suspense>
+        );
       case 'washes':
-        return <WashList />;
+        return (
+          <Suspense fallback={<div className="flex items-center justify-center h-64"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div></div>}>
+            <WashList />
+          </Suspense>
+        );
       case 'loyalty-management':
-        return <LoyaltyManagement />;
+        return (
+          <Suspense fallback={<div className="flex items-center justify-center h-64"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div></div>}>
+            <LoyaltyManagement />
+          </Suspense>
+        );
       case 'add-customer':
-        return <CustomerForm />;
+        return (
+          <Suspense fallback={<div className="flex items-center justify-center h-64"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div></div>}>
+            <CustomerForm />
+          </Suspense>
+        );
       case 'add-wash':
-        return <WashForm />;
+        return (
+          <Suspense fallback={<div className="flex items-center justify-center h-64"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div></div>}>
+            <WashForm />
+          </Suspense>
+        );
       default:
         return <DashboardStats stats={stats} isLoading={statsLoading} />;
     }

@@ -1,13 +1,24 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { queryCache, cacheKey } from '@/lib/cache';
 
 // GET /api/loyalty/tiers - Get all loyalty tiers
 export async function GET() {
     try {
+        // Check cache first
+        const cacheKeyStr = cacheKey.loyaltyTiers();
+        const cached = queryCache.get(cacheKeyStr);
+        if (cached) {
+            return NextResponse.json(cached);
+        }
+
         const tiers = await prisma.loyaltyTier.findMany({
             where: { isActive: true },
             orderBy: { minStars: 'asc' }
         });
+
+        // Cache for 30 minutes since loyalty tiers rarely change
+        queryCache.set(cacheKeyStr, tiers, 30 * 60 * 1000);
 
         return NextResponse.json(tiers);
     } catch (error) {

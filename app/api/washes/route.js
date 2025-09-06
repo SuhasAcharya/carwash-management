@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { buildWashSearchConditions, optimizeSearchTerm, isValidSearchTerm } from '@/lib/search';
+import { queryCache, cacheKey } from '@/lib/cache';
 
 // GET /api/washes - Get washes with filters and pagination
 export async function GET(request) {
@@ -7,16 +9,24 @@ export async function GET(request) {
         const { searchParams } = new URL(request.url);
         const page = parseInt(searchParams.get('page')) || 1;
         const limit = parseInt(searchParams.get('limit')) || 20;
-        const vehicleNumber = searchParams.get('vehicleNumber');
+        const vehicleNumber = optimizeSearchTerm(searchParams.get('vehicleNumber') || '');
         const vehicleId = searchParams.get('vehicleId');
         const customerId = searchParams.get('customerId');
         const washType = searchParams.get('washType');
         const status = searchParams.get('status');
         const skip = (page - 1) * limit;
 
+        // Check cache first for search results
+        const cacheKeyStr = cacheKey.washes({ page, limit, vehicleNumber, vehicleId, customerId, washType, status });
+        const cached = queryCache.get(cacheKeyStr);
+        if (cached) {
+            return NextResponse.json(cached);
+        }
+
         const where = {};
-        if (vehicleNumber) {
-            where.vehicle = { vehicleNumber: { contains: vehicleNumber, mode: 'insensitive' } };
+        if (vehicleNumber && isValidSearchTerm(vehicleNumber)) {
+            const searchConditions = buildWashSearchConditions(vehicleNumber);
+            Object.assign(where, searchConditions);
         }
         if (vehicleId) {
             where.vehicleId = vehicleId;
@@ -50,7 +60,7 @@ export async function GET(request) {
             prisma.wash.count({ where })
         ]);
 
-        return NextResponse.json({
+        const result = {
             washes,
             pagination: {
                 page,
@@ -58,7 +68,12 @@ export async function GET(request) {
                 total,
                 totalPages: Math.ceil(total / limit)
             }
-        });
+        };
+
+        // Cache search results for 1 minute
+        queryCache.set(cacheKeyStr, result, 60 * 1000);
+
+        return NextResponse.json(result);
     } catch (error) {
         console.error('Error fetching washes:', error);
         return NextResponse.json(
